@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OpenAI — Navigation</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --nav-height: 60px;
+      --black: #000;
+      --white: #fff;
+      --gray-label: #888;
+      --border: rgba(255,255,255,0.12);
+      --dropdown-bg: #000;
+      --transition-speed: 220ms;
+    }
+
+    body {
+      font-family: "Söhne", "Helvetica Neue", Helvetica, Arial, sans-serif;
+      background: #111;
+      min-height: 200vh;
+      color: var(--white);
+    }
+
+    /* ── NAVBAR ──────────────────────────────────────── */
+    .navbar {
+      position: fixed;
+      inset: 0 0 auto 0;
+      height: var(--nav-height);
+      background: var(--black);
+      display: flex;
+      align-items: center;
+      z-index: 1000;
+      border-bottom: 1px solid transparent;
+      transition: border-color 0.2s;
+    }
+    .navbar.has-dropdown {
+      border-color: var(--border);
+    }
+
+    .nav-inner {
+      width: 100%;
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 0 28px;
+      display: flex;
+      align-items: center;
+      gap: 0;
+    }
+
+    /* Logo */
+    .logo {
+      font-size: 1.05rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--white);
+      cursor: pointer;
+      user-select: none;
+      margin-right: 36px;
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+
+    /* Nav links */
+    .nav-links {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      gap: 0;
+      flex: 1;
+    }
+
+    .nav-item {
+      position: relative;
+      height: var(--nav-height);
+      display: flex;
+      align-items: center;
+    }
+
+    .nav-btn {
+      background: none;
+      border: none;
+      color: var(--white);
+      font-family: inherit;
+      font-size: 0.875rem;
+      font-weight: 400;
+      cursor: pointer;
+      padding: 0 14px;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      opacity: 0.85;
+      transition: opacity 0.30s;
+      white-space: nowrap;
+      letter-spacing: -0.005em;
+    }
+    .nav-btn:hover, .nav-btn.active {
+      opacity: 1;
+    }
+
+    /* Active indicator bar */
+    .nav-item::after {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      left: 14px;
+      right: 14px;
+      height: 1.5px;
+      background: var(--white);
+      transform: scaleX(0);
+    }
+    .nav-item.active::after {
+      transform: scaleX(1);
+    }
+
+    /* Right side */
+    .nav-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-left: auto;
+      flex-shrink: 0;
+    }
+
+    .search-btn {
+      background: none;
+      border: none;
+      color: var(--white);
+      cursor: pointer;
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0.85;
+      transition: opacity 0.15s;
+      border-radius: 6px;
+    }
+    .search-btn:hover { opacity: 1; }
+
+    .login-btn {
+      background: none;
+      border: 1.5px solid rgba(255,255,255,0.35);
+      color: var(--white);
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 400;
+      cursor: pointer;
+      padding: 0 14px;
+      height: 36px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      opacity: 0.9;
+      transition: opacity 0.15s, border-color 0.15s;
+      white-space: nowrap;
+      letter-spacing: -0.005em;
+    }
+    .login-btn:hover {
+      opacity: 1;
+      border-color: rgba(255,255,255,0.7);
+    }
+    .login-btn svg { flex-shrink: 0; }
+
+    .try-btn {
+      background: var(--white);
+      border: none;
+      color: var(--black);
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      padding: 0 16px;
+      height: 36px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      letter-spacing: -0.005em;
+      transition: background 0.15s, color 0.15s;
+    }
+    .try-btn:hover {
+      background: #e8e8e8;
+    }
+
+    /* ── DROPDOWN ─────────────────────────────────────── */
+    .dropdown-shell {
+      position: fixed;
+      top: var(--nav-height);
+      left: 0;
+      right: 0;
+      background: var(--dropdown-bg);
+      z-index: 999;
+      overflow: hidden;
+      /* Height is driven by JS on the inner panel */
+      max-height: 0;
+      transition:
+        max-height var(--transition-speed) cubic-bezier(0.4, 0, 0.2, 1),
+        opacity var(--transition-speed) ease;
+      opacity: 0;
+      pointer-events: none;
+      border-bottom: 1px solid var(--border);
+    }
+    .dropdown-shell.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .dropdown-track {
+      /* All panels sit side-by-side; we translate to show the right one */
+      display: flex;
+      width: 100%;
+    }
+
+    .dropdown-panel {
+      min-width: 100%;
+      padding: 28px 0 44px;
+      display: none;
+    }
+    .dropdown-panel.visible {
+      display: block;
+    }
+
+    .panel-inner {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 0 28px;
+      display: flex;
+      gap: 0;
+    }
+
+    /* Columns */
+    .col {
+      display: flex;
+      flex-direction: column;
+      min-width: 220px;
+    }
+    .col + .col {
+      margin-left: 80px;
+    }
+
+    .col-label {
+      font-size: 0.72rem;
+      font-weight: 500;
+      color: var(--gray-label);
+      letter-spacing: 0.06em;
+      margin-bottom: 18px;
+    }
+
+    .menu-links {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+
+    /* Large links (left "Explore" column) */
+    .link-lg {
+      font-size: 1.85rem;
+      font-weight: 500;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+    }
+    .link-lg + .link-lg { margin-top: 4px; }
+
+    /* Small links (right columns) */
+    .link-sm {
+      font-size: 0.875rem;
+      font-weight: 400;
+      letter-spacing: -0.005em;
+      line-height: 1.4;
+    }
+    .link-sm + .link-sm { margin-top: 2px; }
+
+    .menu-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--white);
+      text-decoration: none;
+      opacity: 0.85;
+      transition: opacity 0.15s;
+      padding: 3px 0;
+    }
+    .menu-link:hover { opacity: 1; }
+
+    /* External arrow — matches the actual ↗ glyph from the site */
+    .ext {
+      font-size: 0.7em;
+      opacity: 0.7;
+      display: inline-block;
+      transform: translateY(-1px);
+    }
+
+    /* ── OVERLAY ─────────────────────────────────────── */
+    .overlay {
+      position: fixed;
+      inset: var(--nav-height) 0 0 0;
+      background: rgba(0,0,0,0.55);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      z-index: 998;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--transition-speed) ease;
+    }
+    .overlay.show {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* ── DEMO HERO ────────────────────────────────────── */
+    .hero {
+      margin-top: var(--nav-height);
+      padding: 80px 28px;
+      text-align: center;
+      font-size: 0.8rem;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ══ NAVBAR ═════════════════════════════════════════ -->
+  <nav class="navbar" id="navbar">
+    <div class="nav-inner">
+
+      <div class="logo">OpenAI</div>
+
+      <ul class="nav-links">
+        <li class="nav-item" data-menu="research">
+          <button class="nav-btn" aria-expanded="false" aria-haspopup="true">Research</button>
+        </li>
+        <li class="nav-item" data-menu="products">
+          <button class="nav-btn" aria-expanded="false" aria-haspopup="true">Products</button>
+        </li>
+        <li class="nav-item" data-menu="business">
+          <button class="nav-btn" aria-expanded="false" aria-haspopup="true">Business</button>
+        </li>
+        <li class="nav-item" data-menu="developers">
+          <button class="nav-btn" aria-expanded="false" aria-haspopup="true">Developers</button>
+        </li>
+        <li class="nav-item" data-menu="none">
+          <button class="nav-btn">Company</button>
+        </li>
+        <li class="nav-item" data-menu="none">
+          <button class="nav-btn">Foundation</button>
+        </li>
+      </ul>
+
+      <div class="nav-right">
+        <button class="search-btn" aria-label="Search">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+        </button>
+        <button class="login-btn">
+          Log in
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </button>
+        <button class="try-btn">
+          Try ChatGPT
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"></line><polyline points="7 7 17 7 17 17"></polyline></svg>
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ══ DROPDOWN SHELL ═══════════════════════════════════ -->
+  <div class="dropdown-shell" id="dropdown-shell" role="region" aria-label="Navigation menu">
+    <div class="dropdown-track" id="dropdown-track">
+
+      <!-- Research -->
+      <div class="dropdown-panel" id="panel-research">
+        <div class="panel-inner">
+          <div class="col">
+            <p class="col-label">Explore Research</p>
+            <ul class="menu-links">
+              <li><a href="#" class="menu-link link-lg">Research Index</a></li>
+              <li><a href="#" class="menu-link link-lg">Research Overview</a></li>
+              <li><a href="#" class="menu-link link-lg">Research Residency</a></li>
+              <li><a href="#" class="menu-link link-lg">Safety</a></li>
+            </ul>
+          </div>
+          <div class="col">
+            <p class="col-label">Latest Advancements</p>
+            <ul class="menu-links">
+              <li><a href="#" class="menu-link link-sm">GPT-5.5</a></li>
+              <li><a href="#" class="menu-link link-sm">GPT-5.4</a></li>
+              <li><a href="#" class="menu-link link-sm">GPT-5.3 Instant</a></li>
+              <li><a href="#" class="menu-link link-sm">GPT-5.3-Codex</a></li>
+              <li><a href="#" class="menu-link link-sm">GPT-5.2</a></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- Products -->
+      <div class="dropdown-panel" id="panel-products">
+        <div class="panel-inner">
+          <div class="col">
+            <p class="col-label">Explore Products</p>
+            <ul class="menu-links">
+              <li><a href="#" class="menu-link link-lg">ChatGPT <span class="ext">↗</span></a></li>
+              <li><a href="#" class="menu-link link-lg">Codex</a></li>
+              <li><a href="#" class="menu-link link-lg">Atlas <span class="ext">↗</span></a></li>
+              <li><a href="#" class="menu-link link-lg">Prism</a></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- Business -->
+      <div class="dropdown-panel" id="panel-business">
+        <div class="panel-inner">
+          <div class="col">
+            <p class="col-label">Explore Business</p>
+            <ul class="menu-links">
+              <li><a href="#" class="menu-link link-lg">Overview</a></li>
+              <li><a href="#" class="menu-link link-lg">ChatGPT Pricing</a></li>
+              <li><a href="#" class="menu-link link-lg">API Pricing</a></li>
+              <li><a href="#" class="menu-link link-lg">Customer Stories</a></li>
+              <li><a href="#" class="menu-link link-lg">Resources</a></li>
+              <li><a href="#" class="menu-link link-lg">Contact Sales</a></li>
+            </ul>
+          </div>
+          <div class="col">
+            <p class="col-label">Products</p>
+            <ul class="menu-links">
+              <li><a href="#" class="menu-link link-sm">ChatGPT Business <span class="ext">↗</span></a></li>
+              <li><a href="#" class="menu-link link-sm">ChatGPT Enterprise <span class="ext">↗</span></a></li>
+              <li><a href="#" class="menu-link link-sm">Codex</a></li>
+              <li><a href="#" class="menu-link link-sm">OpenAI Frontier</a></li>
+              <li><a href="#" class="menu-link link-sm">API Platform</a></li>
+              <li><a href="#" class="menu-link link-sm">Workspace Agents</a></li>
+            </ul>
+          </div>
+          <div class="col">
+            <p class="col-label">Solutions</p>
+            <ul class="menu-links">
+              <li><a href="#" class="menu-link link-sm">Coding</a></li>
+              <li><a href="#" class="menu-link link-sm">Agents</a></li>
+              <li><a href="#" class="menu-link link-sm">Healthcare</a></li>
+              <li><a href="#" class="menu-link link-sm">Financial Services</a></li>
+              <li><a href="#" class="menu-link link-sm">All Solutions</a></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- Developers -->
+      <div class="dropdown-panel" id="panel-developers">
+        <div class="panel-inner">
+          <div class="col">
+            <p class="col-label">Explore Developers</p>
+            <ul class="menu-links">
+              <li><a href="#" class="menu-link link-lg">Codex</a></li>
+              <li><a href="#" class="menu-link link-lg">API Platform</a></li>
+              <li><a href="#" class="menu-link link-lg">Agents <span class="ext">↗</span></a></li>
+              <li><a href="#" class="menu-link link-lg">Open Models</a></li>
+              <li><a href="#" class="menu-link link-lg">Apps SDK <span class="ext">↗</span></a></li>
+            </ul>
+          </div>
+          <div class="col">
+            <p class="col-label">Resources</p>
+            <ul class="menu-links">
+              <li><a href="#" class="menu-link link-sm">Docs <span class="ext">↗</span></a></li>
+              <li><a href="#" class="menu-link link-sm">Codex Use Cases <span class="ext">↗</span></a></li>
+              <li><a href="#" class="menu-link link-sm">Cookbook <span class="ext">↗</span></a></li>
+              <li><a href="#" class="menu-link link-sm">Developer Showcase <span class="ext">↗</span></a></li>
+              <li><a href="#" class="menu-link link-sm">Developer Blog <span class="ext">↗</span></a></li>
+              <li><a href="#" class="menu-link link-sm">Community <span class="ext">↗</span></a></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ══ OVERLAY ══════════════════════════════════════════ -->
+  <div class="overlay" id="overlay"></div>
+
+  <!-- Demo content -->
+  <div class="hero">Hover the nav items above to see the dropdowns</div>
+
+  <script>
+    const navbar     = document.getElementById('navbar');
+    const shell      = document.getElementById('dropdown-shell');
+    const overlay    = document.getElementById('overlay');
+    const navItems   = document.querySelectorAll('.nav-item[data-menu]');
+
+    let currentMenu  = null;
+    let closeTimer   = null;
+
+    // Map menu keys to panel elements
+    const panels = {
+      research:   document.getElementById('panel-research'),
+      products:   document.getElementById('panel-products'),
+      business:   document.getElementById('panel-business'),
+      developers: document.getElementById('panel-developers'),
+    };
+
+    function openMenu(key) {
+      if (key === 'none' || !panels[key]) {
+        closeMenu();
+        return;
+      }
+      clearTimeout(closeTimer);
+
+      const isAlreadyOpen = shell.classList.contains('open');
+      const isSameMenu    = currentMenu === key;
+
+      if (isSameMenu && isAlreadyOpen) return;
+
+      // Hide all panels
+      Object.values(panels).forEach(p => p.classList.remove('visible'));
+
+      // Show the target panel
+      const target = panels[key];
+      target.classList.add('visible');
+
+      // Measure panel height and animate shell
+      const panelH = target.scrollHeight + 72; // padding
+      shell.style.maxHeight = panelH + 'px';
+      shell.classList.add('open');
+      overlay.classList.add('show');
+      navbar.classList.add('has-dropdown');
+
+      // Update active nav item
+      navItems.forEach(item => {
+        const btn = item.querySelector('.nav-btn');
+        if (item.dataset.menu === key) {
+          item.classList.add('active');
+          btn.setAttribute('aria-expanded', 'true');
+          btn.classList.add('active');
+        } else {
+          item.classList.remove('active');
+          btn.setAttribute('aria-expanded', 'false');
+          btn.classList.remove('active');
+        }
+      });
+
+      currentMenu = key;
+    }
+
+    function closeMenu() {
+      shell.classList.remove('open');
+      overlay.classList.remove('show');
+      navbar.classList.remove('has-dropdown');
+      shell.style.maxHeight = '0';
+
+      navItems.forEach(item => {
+        item.classList.remove('active');
+        const btn = item.querySelector('.nav-btn');
+        btn.setAttribute('aria-expanded', 'false');
+        btn.classList.remove('active');
+      });
+      currentMenu = null;
+    }
+
+    function scheduleClose() {
+      clearTimeout(closeTimer);
+      closeTimer = setTimeout(closeMenu, 120);
+    }
+
+    // Nav item hover
+    navItems.forEach(item => {
+      item.addEventListener('mouseenter', () => openMenu(item.dataset.menu));
+      item.addEventListener('mouseleave', scheduleClose);
+    });
+
+    // Keep open when hovering the shell
+    shell.addEventListener('mouseenter', () => clearTimeout(closeTimer));
+    shell.addEventListener('mouseleave', scheduleClose);
+
+    // Close on overlay click
+    overlay.addEventListener('click', closeMenu);
+
+    // Close on Escape
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeMenu();
+    });
+
+    // Close if clicking outside
+    document.addEventListener('click', e => {
+      if (!navbar.contains(e.target) && !shell.contains(e.target)) {
+        closeMenu();
+      }
+    });
+  </script>
+</body>
+</html>
